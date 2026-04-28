@@ -1,0 +1,992 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YEON Atelier</title>
+
+<style>
+/* Reset básico e fonte padrão */
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial}
+
+/* Cores gerais do app */
+body{
+  background:#f4f1ea;
+  color:#222;
+}
+
+/* Sidebar (menu lateral) escondido por padrão, aparece ao ativar a classe .active */
+nav{
+  position:fixed;
+  left:-240px;
+  top:0;
+  width:240px;
+  height:100vh;
+  background:#1f1f1f;
+  padding:15px;
+  transition:.3s;
+  z-index:1000;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+nav.active{left:0}
+
+/* Botões do menu lateral */
+nav button{
+  padding:10px;
+  background:#2f5d50;
+  color:#fff;
+  border:none;
+  border-radius:8px;
+}
+
+/* Botão de abrir/fechar o menu lateral */
+#menuToggle{
+  position:fixed;
+  top:15px;
+  left:15px;
+  width:auto;
+  z-index:1100;
+}
+
+/* Cabeçalho fixo do app */
+header{
+  height:60px;
+  background:#e8e1d5;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:bold;
+}
+
+/* Container principal */
+main{
+  max-width:900px;
+  margin:auto;
+  padding:80px 15px;
+}
+
+/* Cards/Seções */
+section{
+  background:#fff;
+  padding:15px;
+  margin-bottom:15px;
+  border-radius:12px;
+  box-shadow:0 2px 8px rgba(0,0,0,0.05);
+}
+
+/* Inputs/selects/botões */
+input,select,button{
+  width:100%;
+  padding:10px;
+  margin:6px 0;
+  border-radius:8px;
+  border:1px solid #ddd;
+}
+button{
+  background:#6b4a2f;
+  color:#fff;
+  border:none;
+  cursor:pointer;
+}
+
+/* Listas */
+ul{list-style:none;margin-top:10px}
+li{
+  padding:8px;
+  border-bottom:1px solid #eee;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+/* Botões pequenos dentro de lista */
+li button{
+  width:auto;
+  padding:5px 8px;
+  font-size:12px;
+  background:#c0392b;
+}
+
+/* Layout em linhas (para colocar campos lado a lado) */
+.row{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.row > *{
+  flex:1;
+  min-width:180px;
+}
+
+/* Texto auxiliar */
+.small{
+  font-size:12px;
+  color:#666;
+}
+
+/* Wrapper para tabelas com scroll horizontal se precisar */
+.table-wrap{
+  overflow:auto;
+  margin-top:10px;
+}
+
+/* Estilo de tabela */
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:14px;
+}
+th,td{
+  border:1px solid #eee;
+  padding:8px;
+  text-align:left;
+  vertical-align:top;
+}
+th{
+  background:#f7f3ec;
+  font-weight:bold;
+}
+
+/* Inputs dentro de células */
+td input{
+  width:120px;
+  margin:0;
+}
+
+/* Botões pequenos dentro da tabela */
+td .btn{
+  width:auto;
+  padding:6px 10px;
+  font-size:12px;
+  border-radius:8px;
+}
+.btn-add{ background:#2e7d32; } /* botão verde */
+.btn-rem{ background:#c0392b; } /* botão vermelho */
+
+/* Badges de status */
+.badge-ok{ color:#2e7d32; font-weight:bold; }
+.badge-warn{ color:#c0392b; font-weight:bold; }
+</style>
+</head>
+
+<body>
+
+<!-- Botão hamburguer para abrir/fechar sidebar -->
+<button id="menuToggle">☰</button>
+
+<!-- Menu lateral: alterna seções da página -->
+<nav id="sidebar">
+  <button onclick="mostrar('insumos')">Insumos</button>
+  <button onclick="mostrar('produtos')">Produtos</button>
+  <button onclick="mostrar('receitas')">Receitas</button>
+  <button onclick="mostrar('producao')">Produção</button>
+  <button onclick="mostrar('fila')">Fila</button>
+  <button onclick="mostrar('vendas')">Vendas</button>
+</nav>
+
+<header>YEON Atelier</header>
+
+<main>
+
+<!-- ================= INSUMOS ================= -->
+<section id="insumos">
+  <h2>Insumos</h2>
+
+  <!-- Nome do insumo -->
+  <input id="nomeInsumo" placeholder="Nome do insumo">
+
+  <!-- Unidade do insumo (será convertida para unidade base no JS) -->
+  <label for="unit-select">Unidade:</label>
+  <select id="unit-select">
+    <option value="g">g</option>
+    <option value="kg">kg</option>
+    <option value="ml">ml</option>
+    <option value="l">l</option>
+    <option value="unidades">unidades</option>
+  </select>
+
+  <!-- Quantidade (apenas um campo) -->
+  <input type="number" id="quantity-input" placeholder="Quantidade">
+
+  <!-- Adiciona insumo (update otimista + envia pro backend) -->
+  <button onclick="addInsumo()">Adicionar</button>
+
+  <!-- Remover/baixar quantidade de um insumo -->
+  <h3>Remover</h3>
+  <select id="removerInsumo"></select>
+  <input id="qtdRemover" type="number" placeholder="Qtd">
+  <button onclick="removerInsumoFunc()">Remover</button>
+
+  <!-- Lista visual dos insumos -->
+  <ul id="listaInsumos"></ul>
+</section>
+
+<!-- ================= PRODUTOS ================= -->
+<section id="produtos" style="display:none">
+  <h2>Produtos</h2>
+
+  <!-- Criar um novo produto -->
+  <input id="nomeProduto" placeholder="Nome do produto">
+  <button onclick="addProduto()">Criar</button>
+
+  <!-- Tabela de estoque (produtos prontos) -->
+  <h3>Estoque de produtos prontos</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Produto</th>
+          <th>Em estoque</th>
+          <th>Ajuste</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody id="tabelaEstoqueProdutos"></tbody>
+    </table>
+  </div>
+  <div class="small">
+    Use “Ajuste” para adicionar ou remover quantidade de produtos prontos
+    (chama estoqueAdd/estoqueRemove no backend).
+  </div>
+
+  <!-- Remover um produto (também remove do estoque no backend) -->
+  <h3>Remover</h3>
+  <select id="removerProduto"></select>
+  <button onclick="removerProdutoFunc()">Remover Produto</button>
+</section>
+
+<!-- ================= RECEITAS (DINÂMICAS) ================= -->
+<section id="receitas" style="display:none">
+  <h2>Receitas</h2>
+
+  <!-- Seleciona produto e insumo para montar a receita -->
+  <div class="row">
+    <div>
+      <label>Produto</label>
+      <select id="produtoReceita" onchange="renderReceitaAtual()"></select>
+    </div>
+
+    <div>
+      <label>Insumo</label>
+      <select id="insumoReceita"></select>
+    </div>
+  </div>
+
+  <!-- Unidade/Quantidade do insumo na receita -->
+  <div class="row">
+    <div>
+      <label>Unidade</label>
+      <select id="unit-receita">
+        <option value="g">g</option>
+        <option value="kg">kg</option>
+        <option value="ml">ml</option>
+        <option value="l">l</option>
+        <option value="unidades">unidades</option>
+      </select>
+    </div>
+
+    <div>
+      <label>Quantidade</label>
+      <input type="number" id="qtdReceita" placeholder="Quantidade por unidade do produto">
+    </div>
+  </div>
+
+  <!-- Salva/atualiza um insumo na receita do produto -->
+  <button onclick="addReceitaItem()">Adicionar ou atualizar insumo na receita</button>
+  <div class="small">
+    As quantidades são salvas na base (g e ml). kg e l são convertidos automaticamente.
+  </div>
+
+  <!-- Lista da receita do produto selecionado -->
+  <h3>Receita do produto selecionado</h3>
+  <ul id="listaReceitaProduto"></ul>
+</section>
+
+<!-- ================= PRODUÇÃO ================= -->
+<section id="producao" style="display:none">
+  <h2>Produção</h2>
+
+  <!-- Multi-select para escolher vários produtos -->
+  <label>Selecione 1 ou mais produtos</label>
+  <select id="produtoProducao" multiple size="6" onchange="renderSelecaoProducao()"></select>
+
+  <div class="small">
+    Selecione vários produtos (Ctrl ou Shift) e defina a quantidade de cada um antes de adicionar à fila.
+  </div>
+
+  <!-- Tabela que aparece com os produtos selecionados e um campo de quantidade para cada -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Produto selecionado</th>
+          <th>Quantidade</th>
+        </tr>
+      </thead>
+      <tbody id="tabelaSelecaoProducao"></tbody>
+    </table>
+  </div>
+
+  <!-- Adiciona todos os selecionados à fila -->
+  <button onclick="addProducaoMulti()">Adicionar selecionados à fila</button>
+</section>
+
+<!-- ================= FILA ================= -->
+<section id="fila" style="display:none">
+  <h2>Fila de Produção</h2>
+
+  <!-- Tabela agregada da necessidade total de insumos para toda a fila -->
+  <h3>Necessidade total de insumos (para toda a fila)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Insumo</th>
+          <th>Necessário (total)</th>
+          <th>Disponível</th>
+          <th>Falta</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="tabelaNecessidadeTotal"></tbody>
+    </table>
+  </div>
+
+  <!-- Lista de itens na fila, com detalhamento por produto -->
+  <h3>Itens na fila</h3>
+  <ul id="listaFila"></ul>
+</section>
+
+<!-- ================= VENDAS ================= -->
+<section id="vendas" style="display:none">
+  <h2>Vendas</h2>
+  <select id="produtoVenda"></select>
+  <input id="quantidadeVenda" type="number" placeholder="Qtd">
+  <input id="valorVenda" type="number" placeholder="Valor">
+  <button onclick="vender()">Vender</button>
+  <ul id="listaVendas"></ul>
+</section>
+
+</main>
+
+<script>
+  /* Fecha o menu lateral quando clicar fora dele */
+  window.addEventListener('click', function(e){
+    const sidebar = document.getElementById('sidebar');
+    const toggle = document.getElementById('menuToggle');
+
+    if (!sidebar.contains(e.target) && !toggle.contains(e.target)) {
+      sidebar.classList.remove('active');
+    }
+  });
+
+  /* URL do Apps Script (Web App) */
+  const URL = "https://script.google.com/macros/s/AKfycbw8oPooj1CO8qZb7ypip29mNIhs5Y9KvK1OvtTmyOMxmtY9TFKMRBNUZThMljfpLilsgw/exec";
+
+  /* Estado em memória do front */
+  let insumos=[],produtos=[],estoque={},vendas=[],fila=[];
+  let receitas = {};
+
+  /* Abre/fecha a sidebar */
+  menuToggle.onclick=()=>sidebar.classList.toggle("active");
+
+  /* Troca a seção visível (um “mini router”) */
+  function mostrar(id){
+    document.querySelectorAll("section").forEach(s=>s.style.display="none");
+    document.getElementById(id).style.display="block";
+
+    /* Gatilhos de render quando entra em seções específicas */
+    if(id === "receitas") { render(); renderReceitaAtual(); }
+    if(id === "producao") renderSelecaoProducao();
+    if(id === "fila") renderNecessidadeTotal();
+  }
+
+  /* Converte unidades para a base (g e ml) */
+  function convertToBaseUnit(quantity, unit) {
+    switch (unit) {
+      case 'kg': return quantity * 1000; // kg -> g
+      case 'g': return quantity;         // base
+      case 'l': return quantity * 1000;  // l -> ml
+      case 'ml': return quantity;        // base
+      case 'unidades': return quantity;  // sem conversão
+      default: return quantity;
+    }
+  }
+
+  /* Envia requisições POST para o Apps Script (com tratamento de erro) */
+  async function enviar(tipo,dados){
+    const f=new URLSearchParams();
+    f.append("data",JSON.stringify({tipo,dados}));
+
+    const resp = await fetch(URL,{method:"POST",body:f});
+    if(!resp.ok) throw new Error("Erro no servidor: " + resp.status);
+    return resp;
+  }
+
+  /* ================= INSUMOS ================= */
+
+  /* Adiciona insumo com atualização otimista (atualiza UI antes do backend) */
+  async function addInsumo(){
+    const nome = nomeInsumo.value.trim().toLowerCase();
+    const quantity = parseFloat(document.getElementById('quantity-input').value);
+    const unit = document.getElementById('unit-select').value;
+
+    if(!nome) return;
+    if(isNaN(quantity)) return;
+
+    const baseQuantity = convertToBaseUnit(quantity, unit);
+
+    /* UI otimista: aplica localmente */
+    const idx = insumos.findIndex(x => x.nome === nome);
+    const prevQtd = idx >= 0 ? insumos[idx].qtd : null;
+
+    if(idx >= 0){
+      insumos[idx].qtd = Number(insumos[idx].qtd) + baseQuantity;
+    } else {
+      insumos.push({nome:nome, qtd:baseQuantity});
+    }
+    render();
+
+    /* Envia para o backend; se falhar, desfaz */
+    try{
+      await enviar("insumo",{nome:nome,qtd:baseQuantity});
+    } catch(err){
+      if(idx >= 0){
+        insumos[idx].qtd = prevQtd;
+      } else {
+        insumos = insumos.filter(x => x.nome !== nome);
+      }
+      render();
+      alert("Falha ao salvar no Sheets. Alteração desfeita.");
+      console.error(err);
+    }
+  }
+
+  /* Remove quantidade de um insumo com UI otimista */
+  async function removerInsumoFunc(){
+    let i = Number(removerInsumo.value);
+    let ins = insumos[i];
+    if(!ins) return;
+
+    const qtdRem = +qtdRemover.value;
+    if(isNaN(qtdRem) || qtdRem <= 0) return;
+
+    const prevQtd = ins.qtd;
+    insumos[i].qtd = ins.qtd - qtdRem;
+    render();
+
+    try{
+      await enviar("updateInsumo",{nome:ins.nome,qtd:insumos[i].qtd});
+    } catch(err){
+      insumos[i].qtd = prevQtd;
+      render();
+      alert("Falha ao salvar no Sheets. Alteração desfeita.");
+      console.error(err);
+    }
+  }
+
+  /* ================= PRODUTOS ================= */
+
+  /* Cria produto e já cria entrada no estoque no backend */
+  function addProduto(){
+    enviar("produto",{nome:nomeProduto.value.trim().toLowerCase()});
+  }
+
+  /* Remove produto (backend remove também do estoque) */
+  function removerProdutoFunc(){
+    let i = removerProduto.value;
+    let p = produtos[i];
+    if(!p) return;
+
+    enviar("deleteProduto",{nome:p.nome});
+  }
+
+  /* Ajusta estoque de produto pronto (soma ou subtrai) */
+  async function ajustarEstoqueProduto(produto, delta){
+    if(!produto) return;
+    if(!delta || isNaN(delta)) return;
+
+    /* UI otimista: aplica localmente */
+    const prev = Number(estoque[produto] || 0);
+    estoque[produto] = prev + delta;
+    render();
+
+    /* Persiste no backend */
+    try{
+      if(delta >= 0){
+        await enviar("estoqueAdd", { produto, qtd: delta });
+      } else {
+        await enviar("estoqueRemove", { produto, qtd: Math.abs(delta) });
+      }
+    } catch(err){
+      /* rollback */
+      estoque[produto] = prev;
+      render();
+      alert("Falha ao ajustar estoque no Sheets. Alteração desfeita.");
+      console.error(err);
+    }
+  }
+
+  /* Lê o valor digitado no input de ajuste de estoque para um produto específico */
+  function lerAjusteEstoque(produto){
+    const el = document.getElementById("ajuste_" + produto);
+    const v = el ? Number(el.value || 0) : 0;
+    return v;
+  }
+
+  /* ================= RECEITAS ================= */
+
+  /* Adiciona/atualiza 1 item da receita (produto + insumo + qtd_base) */
+  async function addReceitaItem(){
+    const produtoSelect = document.getElementById("produtoReceita");
+    const insumoSelect = document.getElementById("insumoReceita");
+    const produto = (produtos[produtoSelect.value] && produtos[produtoSelect.value].nome) ? produtos[produtoSelect.value].nome : "";
+    const insumo = (insumos[insumoSelect.value] && insumos[insumoSelect.value].nome) ? insumos[insumoSelect.value].nome : "";
+
+    const qtd = parseFloat(document.getElementById("qtdReceita").value);
+    const unit = document.getElementById("unit-receita").value;
+
+    if(!produto || !insumo) return;
+    if(isNaN(qtd)) return;
+
+    const produtoKey = produto.trim().toLowerCase();
+    const insumoKey = insumo.trim().toLowerCase();
+    const qtd_base = convertToBaseUnit(qtd, unit);
+
+    /* UI otimista */
+    if(!receitas[produtoKey]) receitas[produtoKey] = {};
+    const prev = receitas[produtoKey][insumoKey];
+    receitas[produtoKey][insumoKey] = qtd_base;
+    renderReceitaAtual();
+    render();
+
+    /* Backend */
+    try{
+      await enviar("addReceitaItem", { produto, insumo, qtd_base });
+    } catch(err){
+      /* rollback */
+      if(prev === undefined) {
+        delete receitas[produtoKey][insumoKey];
+        if(Object.keys(receitas[produtoKey]).length === 0) delete receitas[produtoKey];
+      } else {
+        receitas[produtoKey][insumoKey] = prev;
+      }
+      renderReceitaAtual();
+      render();
+      alert("Falha ao salvar receita no Sheets. Alteração desfeita.");
+      console.error(err);
+    }
+  }
+
+  /* Remove 1 item da receita (produto + insumo) */
+  async function removerReceitaItem(insumo){
+    const produtoSelect = document.getElementById("produtoReceita");
+    const produto = (produtos[produtoSelect.value] && produtos[produtoSelect.value].nome) ? produtos[produtoSelect.value].nome : "";
+    if(!produto || !insumo) return;
+
+    const produtoKey = produto.trim().toLowerCase();
+    const insumoKey = insumo.trim().toLowerCase();
+    const prev = receitas[produtoKey] ? receitas[produtoKey][insumoKey] : undefined;
+    if(prev === undefined) return;
+
+    /* UI otimista */
+    delete receitas[produtoKey][insumoKey];
+    if(Object.keys(receitas[produtoKey]).length === 0) delete receitas[produtoKey];
+
+    renderReceitaAtual();
+    render();
+
+    /* Backend */
+    try{
+      await enviar("deleteReceitaItem", { produto, insumo });
+    } catch(err){
+      /* rollback */
+      if(!receitas[produtoKey]) receitas[produtoKey] = {};
+      receitas[produtoKey][insumoKey] = prev;
+
+      renderReceitaAtual();
+      render();
+      alert("Falha ao remover item da receita no Sheets. Alteração desfeita.");
+      console.error(err);
+    }
+  }
+
+  /* Renderiza a lista da receita do produto selecionado e preenche os selects */
+  function renderReceitaAtual(){
+    const produtoSelect = document.getElementById("produtoReceita");
+    const insumoSelect = document.getElementById("insumoReceita");
+    const lista = document.getElementById("listaReceitaProduto");
+    if(!produtoSelect || !insumoSelect || !lista) return;
+
+    try {
+      /* Salva o valor atual do select de produto */
+      const currentProdutoValue = produtoSelect.value;
+
+      /* Select de produtos */
+      produtoSelect.innerHTML = "";
+      produtos.forEach((p,i)=>{
+        produtoSelect.innerHTML += `<option value="${i}">${p.nome}</option>`;
+      });
+
+      /* Restaura o valor selecionado */
+      produtoSelect.value = currentProdutoValue;
+
+      /* Select de insumos */
+      insumoSelect.innerHTML = "";
+      insumos.forEach((ins,i)=>{
+        insumoSelect.innerHTML += `<option value="${i}">${ins.nome}</option>`;
+      });
+
+      /* Lista da receita */
+      const produto = (produtos[produtoSelect.value] && produtos[produtoSelect.value].nome) ? produtos[produtoSelect.value].nome : "";
+      lista.innerHTML = "";
+      const produtoKey = produto.trim().toLowerCase();
+
+      const rec = (produto && receitas[produtoKey]) ? receitas[produtoKey] : {};
+      const insumosNomes = Object.keys(rec);
+
+      if(!produto){
+        lista.innerHTML = `<li>Cadastre um produto primeiro.</li>`;
+        return;
+      }
+
+      if(insumosNomes.length === 0){
+        lista.innerHTML = `<li>Nenhum insumo na receita ainda.</li>`;
+        return;
+      }
+
+      insumosNomes.forEach(nomeInsumo=>{
+        const qtdBase = rec[nomeInsumo];
+        lista.innerHTML += `
+          <li>
+            <span>${nomeInsumo} - ${qtdBase}</span>
+            <button onclick="removerReceitaItem('${nomeInsumo.replace(/'/g,"\\'")}')">Remover</button>
+          </li>
+        `;
+      });
+    } catch(e) {
+      console.error("Erro renderizando receitas:", e);
+    }
+  }
+
+  /* ================= VENDAS ================= */
+
+  /* Registra venda e dá baixa no estoque no backend */
+  function vender(){
+    enviar("venda",{
+      produto:produtos[produtoVenda.value].nome,
+      qtd:+quantidadeVenda.value,
+      valor:+valorVenda.value,
+      data:new Date().toLocaleString()
+    });
+  }
+
+  /* Remove venda (backend devolve ao estoque) */
+  function removerVenda(index){
+    let v = vendas[index];
+    if(!v) return;
+
+    enviar("deleteVenda", {
+      data: v.data,
+      produto: v.produto,
+      qtd: v.qtd,
+      valor: v.valor
+    });
+  }
+
+  /* ================= PRODUÇÃO ================= */
+
+  /* Renderiza a tabela com os produtos selecionados e um input de quantidade para cada um */
+  function renderSelecaoProducao(){
+    try{
+      const tbody = document.getElementById("tabelaSelecaoProducao");
+      tbody.innerHTML = "";
+
+      /* Pega os itens selecionados no multi-select */
+      const selected = Array.from(document.getElementById("produtoProducao").selectedOptions).map(o => Number(o.value));
+
+      if(selected.length === 0){
+        tbody.innerHTML = `<tr><td colspan="2">Selecione um ou mais produtos acima.</td></tr>`;
+        return;
+      }
+
+      selected.forEach(i=>{
+        const p = produtos[i];
+        const key = p.nome;
+        tbody.innerHTML += `
+          <tr>
+            <td>${p.nome}</td>
+            <td><input type="number" id="qtd_prod_${key}" placeholder="Qtd" value="1"></td>
+          </tr>
+        `;
+      });
+    } catch(e){}
+  }
+
+  /* Adiciona todos os produtos selecionados à fila (front somente) */
+  function addProducaoMulti(){
+    const selected = Array.from(document.getElementById("produtoProducao").selectedOptions).map(o => Number(o.value));
+    if(selected.length === 0) return;
+
+    selected.forEach(i=>{
+      const p = produtos[i];
+      const key = p.nome;
+      const qtdEl = document.getElementById("qtd_prod_" + key);
+      const qtd = qtdEl ? Number(qtdEl.value || 0) : 0;
+      if(!qtd || isNaN(qtd) || qtd <= 0) return;
+
+      fila.push({produto:p.nome,qtd:qtd});
+    });
+
+    render();
+    mostrar("fila");
+  }
+
+  /* Calcula necessidade de insumos para 1 item de fila (um produto com qtd) */
+  function calcularNecessidade(item){
+    const produtoKey = String(item.produto || "").trim().toLowerCase();
+    let rec = receitas[produtoKey] || {};
+    let need = [];
+
+    for(let i in rec){
+      let total = rec[i] * item.qtd;
+      let disp = insumos.find(x=>x.nome.trim().toLowerCase()===i)?.qtd || 0;
+
+      need.push({insumo:i,necessario:total,disponivel:disp,falta:Math.max(0,total-disp)});
+    }
+
+    return need;
+  }
+
+  /* Agrega necessidade total da fila inteira (soma insumos iguais) */
+  function calcularNecessidadeTotalFila(){
+    const totalPorInsumo = {}; // insumo -> necessario_total
+
+    fila.forEach(item=>{
+      const produtoKey = String(item.produto || "").trim().toLowerCase();
+      const rec = receitas[produtoKey] || {};
+      for(const ins in rec){
+        totalPorInsumo[ins] = (totalPorInsumo[ins] || 0) + (rec[ins] * item.qtd);
+      }
+    });
+
+    const result = [];
+    for(const insumo in totalPorInsumo){
+      const necessario = totalPorInsumo[insumo];
+      const disponivel = insumos.find(x=>x.nome.trim().toLowerCase()===insumo)?.qtd || 0;
+      const falta = Math.max(0, necessario - disponivel);
+      result.push({insumo, necessario, disponivel, falta});
+    }
+
+    /* Ordena primeiro quem está faltando mais */
+    result.sort((a,b)=> (b.falta - a.falta) || a.insumo.localeCompare(b.insumo));
+    return result;
+  }
+
+  /* Renderiza a tabela agregada (necessário/tem/falta) para a fila inteira */
+  function renderNecessidadeTotal(){
+    const tbody = document.getElementById("tabelaNecessidadeTotal");
+    if(!tbody) return;
+
+    const rows = calcularNecessidadeTotalFila();
+    tbody.innerHTML = "";
+
+    if(rows.length === 0){
+      tbody.innerHTML = `<tr><td colspan="5">Nenhum item na fila.</td></tr>`;
+      return;
+    }
+
+    rows.forEach(r=>{
+      const status = r.falta > 0 ? `<span class="badge-warn">FALTA</span>` : `<span class="badge-ok">OK</span>`;
+      tbody.innerHTML += `
+        <tr>
+          <td>${r.insumo}</td>
+          <td>${r.necessario}</td>
+          <td>${r.disponivel}</td>
+          <td>${r.falta}</td>
+          <td>${status}</td>
+        </tr>
+      `;
+    });
+  }
+
+  /* Conclui produção de um item: valida falta e chama backend "produzir" */
+  function concluir(index){
+    let item = fila[index];
+    let need = calcularNecessidade(item);
+
+    if(need.some(n=>n.falta>0)){
+      alert("Insumos insuficientes");
+      return;
+    }
+
+    enviar("produzir",item);
+    fila.splice(index,1);
+    render();
+  }
+
+  /* ================= SYNC ================= */
+
+  /* Flags para evitar corrida de sync e para não re-renderizar sem necessidade */
+  let syncing=false;
+  let lastDataHash = "";
+
+  /* Converte retorno do backend (sheet values) em objeto receitas[produto][insumo]=qtd */
+  function parseReceitasFromBackend(d){
+    if(!d || !d.receitas) return {};
+
+    if(Array.isArray(d.receitas)){
+      const rows = d.receitas;
+      const out = {};
+      for(let i=1;i<rows.length;i++){
+        const produto = String(rows[i][0] ?? "").trim().toLowerCase();
+        const insumo = String(rows[i][1] ?? "").trim().toLowerCase();
+        const qtd_base = Number(rows[i][2] ?? 0);
+
+        if(!produto || !insumo) continue;
+        if(!out[produto]) out[produto] = {};
+        out[produto][insumo] = qtd_base;
+      }
+      return out;
+    }
+
+    if(typeof d.receitas === "object"){
+      return d.receitas;
+    }
+
+    return {};
+  }
+
+  /* Sincroniza dados do Sheets para o front em loop */
+  async function sync(){
+    if(syncing) return;
+    syncing = true;
+
+    const r = await fetch(URL + "?t=" + Date.now());
+    const d = await r.json();
+    const newHash = JSON.stringify(d);
+
+    /* Só atualiza se o conteúdo do JSON mudou */
+    if(newHash !== lastDataHash){
+      lastDataHash = newHash;
+
+      /* Atualiza estado local */
+      insumos = d.insumos.slice(1).map(l=>({nome:l[0],qtd:+l[1]}));
+      produtos = d.produtos.slice(1).map(l=>({nome:l[0]}));
+
+      estoque = {};
+      d.estoque?.slice(1)?.forEach(l=>estoque[l[0]] = +l[1]);
+
+      vendas = d.vendas?.slice(1)?.map(l=>({
+        data:l[0], produto:l[1], qtd:l[2], valor:l[3]
+      })) || [];
+
+      receitas = parseReceitasFromBackend(d);
+
+      /* Render geral + renderizações complementares */
+      render();
+      renderReceitaAtual();
+      renderSelecaoProducao();
+      renderNecessidadeTotal();
+    }
+
+    syncing = false;
+
+    /* Loop contínuo */
+    setTimeout(sync, 500);
+  }
+
+  /* Render principal (atualiza telas baseado no estado local) */
+  function render(){
+
+    /* INSUMOS: lista e select de remover */
+    listaInsumos.innerHTML="";
+    removerInsumo.innerHTML="";
+
+    insumos.forEach((i,x)=>{
+      listaInsumos.innerHTML+=`<li>${i.nome} - ${i.qtd}</li>`;
+      removerInsumo.innerHTML+=`<option value="${x}">${i.nome}</option>`;
+    });
+
+    /* PRODUTOS: selects e multi-selects */
+    produtoVenda.innerHTML="";
+    produtoProducao.innerHTML="";
+    removerProduto.innerHTML="";
+
+    produtos.forEach((p,i)=>{
+      produtoVenda.innerHTML+=`<option value="${i}">${p.nome}</option>`;
+      produtoProducao.innerHTML+=`<option value="${i}">${p.nome}</option>`;
+      removerProduto.innerHTML+=`<option value="${i}">${p.nome}</option>`;
+    });
+
+    /* PRODUTOS: tabela de estoque */
+    const tbodyEst = document.getElementById("tabelaEstoqueProdutos");
+    tbodyEst.innerHTML = "";
+
+    if(produtos.length === 0){
+      tbodyEst.innerHTML = `<tr><td colspan="4">Nenhum produto cadastrado.</td></tr>`;
+    } else {
+      produtos.forEach(p=>{
+        const qtdEst = Number(estoque[p.nome] || 0);
+        tbodyEst.innerHTML += `
+          <tr>
+            <td>${p.nome}</td>
+            <td>${qtdEst}</td>
+            <td><input type="number" id="ajuste_${p.nome}" placeholder="Qtd"></td>
+            <td>
+              <button class="btn btn-add" onclick="ajustarEstoqueProduto('${p.nome.replace(/'/g,"\\'")}', Math.abs(lerAjusteEstoque('${p.nome.replace(/'/g,"\\'")}')) || 0)">Adicionar</button>
+              <button class="btn btn-rem" onclick="ajustarEstoqueProduto('${p.nome.replace(/'/g,"\\'")}', -(Math.abs(lerAjusteEstoque('${p.nome.replace(/'/g,"\\'")}')) || 0))">Remover</button>
+            </td>
+          </tr>
+        `;
+      });
+    }
+
+    /* FILA: lista detalhada por item */
+    listaFila.innerHTML="";
+    fila.forEach((f,i)=>{
+      let need = calcularNecessidade(f);
+
+      listaFila.innerHTML+=`
+      <li style="flex-direction:column;align-items:flex-start">
+        <div><b>${f.produto}</b> x${f.qtd}</div>
+
+        <small style="display:block;margin-top:6px">
+          ${
+            need.length === 0
+              ? "Sem receita cadastrada para este produto."
+              : need.map(n => {
+                  const status = n.falta > 0 ? `FALTA ${n.falta}` : "OK";
+                  return `• ${n.insumo}: precisa ${n.necessario}, tem ${n.disponivel}, ${status}`;
+                }).join("<br>")
+          }
+        </small>
+
+        <button onclick="concluir(${i})">Concluir</button>
+      </li>`;
+    });
+
+    /* VENDAS: lista de vendas */
+    listaVendas.innerHTML="";
+    (vendas||[]).forEach((v,i)=>{
+      listaVendas.innerHTML+=`
+        <li>
+          <span>${v.produto} - ${v.qtd}</span>
+          <button onclick="removerVenda(${i})">Remover</button>
+        </li>
+      `;
+    });
+
+    /* Atualiza tabela agregada da fila */
+    renderNecessidadeTotal();
+  }
+
+  /* Inicia o loop de sincronização com o backend */
+  sync();
+</script>
+
+</body>
+</html>
