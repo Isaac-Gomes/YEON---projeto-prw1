@@ -1,0 +1,351 @@
+
+function doPost(e){
+  const {tipo,dados} = JSON.parse(e.parameter.data);
+  const ss=SpreadsheetApp.getActiveSpreadsheet();
+
+  switch(tipo){
+
+    /* ================= INSUMOS ================= */
+    case "insumo":{
+      let sh=ss.getSheetByName("insumos");
+      let d=sh.getDataRange().getValues();
+
+      for(let i=1;i<d.length;i++){
+        if(d[i][0]==dados.nome){
+          sh.getRange(i+1,2).setValue(+d[i][1]+dados.qtd);
+          return ok();
+        }
+      }
+
+      sh.appendRow([dados.nome,dados.qtd]);
+    }
+    break;
+
+    case "updateInsumo":{
+      let sh=ss.getSheetByName("insumos");
+      let d=sh.getDataRange().getValues();
+
+      for(let i=1;i<d.length;i++){
+        if(d[i][0]==dados.nome){
+          sh.getRange(i+1,2).setValue(dados.qtd);
+          break;
+        }
+      }
+    }
+    break;
+
+    /* ================= PRODUTOS ================= */
+    case "produto":{
+      let sh=ss.getSheetByName("produtos");
+      let e=ss.getSheetByName("estoque");
+
+      let d=sh.getDataRange().getValues();
+
+      if(!d.some(l=>l[0]==dados.nome)){
+        sh.appendRow([dados.nome]);
+        e.appendRow([dados.nome,0]);
+      }
+    }
+    break;
+
+    // remover produto (produtos + estoque)
+    case "deleteProduto":{
+      let sh=ss.getSheetByName("produtos");
+      let e=ss.getSheetByName("estoque");
+
+      let nome = dados.nome;
+
+      // remove da aba produtos
+      let d=sh.getDataRange().getValues();
+      for(let i=1;i<d.length;i++){
+        if(d[i][0] == nome){
+          sh.deleteRow(i+1);
+          break;
+        }
+      }
+
+      // remove da aba estoque
+      let est=e.getDataRange().getValues();
+      for(let i=1;i<est.length;i++){
+        if(est[i][0] == nome){
+          e.deleteRow(i+1);
+          break;
+        }
+      }
+    }
+    break;
+
+    /* ================= RECEITAS (DINÂMICAS) ================= */
+    // Espera: dados = { produto, insumo, qtd_base }
+    case "addReceitaItem":{
+      let sh = getOrCreateSheet_(ss, "receitas", ["produto","insumo","qtd_base"]);
+      let d = sh.getDataRange().getValues();
+
+      let produto = String(dados.produto || "").trim().toLowerCase();
+      let insumo = String(dados.insumo || "").trim().toLowerCase();
+      let qtd_base = Number(dados.qtd_base || 0);
+
+      if(!produto || !insumo) return ok();
+
+      // upsert: se existir (produto+insumo), atualiza; senão, adiciona
+      for(let i=1;i<d.length;i++){
+        if(String(d[i][0]).trim().toLowerCase() === produto && String(d[i][1]).trim().toLowerCase() === insumo){
+          sh.getRange(i+1,3).setValue(qtd_base);
+          return ok();
+        }
+      }
+
+      sh.appendRow([produto,insumo,qtd_base]);
+    }
+    break;
+
+    // Espera: dados = { produto, insumo }
+    case "deleteReceitaItem":{
+      let sh = getOrCreateSheet_(ss, "receitas", ["produto","insumo","qtd_base"]);
+      let d = sh.getDataRange().getValues();
+
+      let produto = String(dados.produto || "").trim().toLowerCase();
+      let insumo = String(dados.insumo || "").trim().toLowerCase();
+
+      if(!produto || !insumo) return ok();
+
+      for(let i=1;i<d.length;i++){
+        if(String(d[i][0]).trim().toLowerCase() === produto && String(d[i][1]).trim().toLowerCase() === insumo){
+          sh.deleteRow(i+1);
+          break;
+        }
+      }
+    }
+    break;
+
+    /* ================= VENDAS ================= */
+    case "venda":{
+      ss.getSheetByName("vendas")
+        .appendRow([dados.data,dados.produto,dados.qtd,dados.valor]);
+
+      updateEstoque(ss,dados.produto,-dados.qtd);
+    }
+    break;
+
+    // EXISTENTE (por índice). Mantido.
+    case "removerVenda":{
+      let sh=ss.getSheetByName("vendas");
+      let d=sh.getDataRange().getValues();
+
+      let row=dados.index+1;
+      let prod=d[row-1][1];
+      let qtd=+d[row-1][2];
+
+      sh.deleteRow(row);
+      updateEstoque(ss,prod,qtd);
+    }
+    break;
+
+    // remover venda por correspondência data/produto/qtd/valor
+    case "deleteVenda":{
+      let sh=ss.getSheetByName("vendas");
+      let d=sh.getDataRange().getValues();
+
+      let data = String(dados.data ?? "");
+      let produto = String(dados.produto ?? "");
+      let qtd = Number(dados.qtd ?? 0);
+      let valor = Number(dados.valor ?? 0);
+
+      for(let i=1;i<d.length;i++){
+        let rData = String(d[i][0] ?? "");
+        let rProduto = String(d[i][1] ?? "");
+        let rQtd = Number(d[i][2] ?? 0);
+        let rValor = Number(d[i][3] ?? 0);
+
+        if(rData === data && rProduto === produto && rQtd === qtd && rValor === valor){
+          updateEstoque(ss,rProduto,rQtd);
+          sh.deleteRow(i+1);
+          break;
+        }
+      }
+    }
+    break;
+
+    /* ================= ESTOQUE ================= */
+    case "estoqueAdd":
+      updateEstoque(ss,dados.produto,+dados.qtd);
+    break;
+
+    case "estoqueRemove":
+      updateEstoque(ss,dados.produto,-dados.qtd);
+    break;
+
+    /* ================= PRODUÇÃO INDUSTRIAL ================= */
+    case "produzir":{
+      return produzir(ss,dados);
+    }
+  }
+
+  return ok();
+}
+
+/* ================= PRODUÇÃO ================= */
+
+function produzir(ss,item){
+
+  // agora lê a receita dinamicamente da aba "receitas"
+  const receita = getReceita(ss, item.produto);
+
+  const insumosSh = ss.getSheetByName("insumos");
+  const estoqueSh = ss.getSheetByName("estoque");
+  const logSh = ss.getSheetByName("producao_log");
+
+  let insumos = insumosSh.getDataRange().getValues();
+
+  let faltando = [];
+
+  /* VALIDAR INSUMOS */
+  for(let ins in receita){
+    let necessario = receita[ins] * item.qtd;
+    let atual = 0;
+
+    for(let i=1;i<insumos.length;i++){
+      if(insumos[i][0] == ins){
+        atual = Number(insumos[i][1]);
+      }
+    }
+
+    if(atual < necessario){
+      faltando.push({insumo:ins, falta:necessario-atual});
+    }
+  }
+
+  if(faltando.length > 0){
+    return ContentService.createTextOutput(JSON.stringify({
+      ok:false,
+      error:"insumos insuficientes",
+      faltando
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  /* CONSUMIR INSUMOS */
+  for(let ins in receita){
+    let necessario = receita[ins] * item.qtd;
+
+    for(let i=1;i<insumos.length;i++){
+      if(insumos[i][0] == ins){
+        insumosSh.getRange(i+1,2).setValue(Number(insumos[i][1]) - necessario);
+      }
+    }
+  }
+
+  /* ADICIONAR AO ESTOQUE */
+  updateEstoque(ss,item.produto,item.qtd);
+
+  /* LOG */
+  if(logSh){
+    logSh.appendRow([
+      new Date(),
+      item.produto,
+      item.qtd
+    ]);
+  }
+
+  return ok();
+}
+
+/* ================= ESTOQUE ================= */
+
+function updateEstoque(ss,prod,delta){
+  let sh=ss.getSheetByName("estoque");
+  let d=sh.getDataRange().getValues();
+
+  for(let i=1;i<d.length;i++){
+    if(d[i][0]==prod){
+      sh.getRange(i+1,2).setValue(+d[i][1]+delta);
+      return;
+    }
+  }
+
+  sh.appendRow([prod,delta]);
+}
+
+/* ================= RECEITAS ================= */
+
+function getReceita(ss, produto){
+  let sh = getOrCreateSheet_(ss, "receitas", ["produto","insumo","qtd_base"]);
+  let d = sh.getDataRange().getValues();
+
+  let p = String(produto || "").trim().toLowerCase();
+  let receita = {};
+
+  for(let i=1;i<d.length;i++){
+    let prod = String(d[i][0] || "").trim().toLowerCase();
+    let ins = String(d[i][1] || "").trim().toLowerCase();
+    let qtd = Number(d[i][2] || 0);
+
+    if(prod === p && ins){
+      receita[ins] = qtd;
+    }
+  }
+
+  return receita;
+}
+
+/* ================= GET ================= */
+
+function doGet(){
+  const ss=SpreadsheetApp.getActiveSpreadsheet();
+
+  const receitasValues = getSheetValues_(ss, "receitas", ["produto","insumo","qtd_base"]);
+
+  return ContentService.createTextOutput(JSON.stringify({
+    insumos: getSheetValues_(ss, "insumos", ["nome","qtd"]),
+    produtos: getSheetValues_(ss, "produtos", ["nome"]),
+    estoque: getSheetValues_(ss, "estoque", ["nome","qtd"]),
+    vendas: getSheetValues_(ss, "vendas", ["data","produto","qtd","valor"]),
+    receitas: receitasValues
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ================= OK ================= */
+
+function ok(){
+  return ContentService.createTextOutput(JSON.stringify({status:"ok"}))
+  .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getSheetValues_(ss, name, headers){
+  let sh = ss.getSheetByName(name);
+  if(!sh){
+    if(headers){
+      sh = ss.insertSheet(name);
+      sh.appendRow(headers);
+      return [headers];
+    }
+    return [];
+  }
+
+  return sh.getDataRange().getValues();
+}
+
+/* ================= HELPERS ================= */
+
+function getOrCreateSheet_(ss, name, headers){
+  let sh = ss.getSheetByName(name);
+  if(!sh){
+    sh = ss.insertSheet(name);
+    sh.appendRow(headers);
+    return sh;
+  }
+
+  // garante cabeçalho se estiver vazio
+  if(sh.getLastRow() === 0){
+    sh.appendRow(headers);
+    return sh;
+  }
+
+  // se primeira linha estiver vazia, escreve cabeçalho
+  const first = sh.getRange(1,1,1,headers.length).getValues()[0];
+  const allEmpty = first.every(v => String(v||"").trim() === "");
+  if(allEmpty){
+    sh.getRange(1,1,1,headers.length).setValues([headers]);
+  }
+
+  return sh;
+}
